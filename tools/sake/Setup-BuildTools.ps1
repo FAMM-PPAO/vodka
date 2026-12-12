@@ -16,8 +16,8 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
 function Install-IfMissing([string]$id, [string]$check, [string[]]$extra) {
     if ($check -and (Get-Command $check -ErrorAction SilentlyContinue)) { Write-Host "OK: $id already installed"; return }
     Write-Host "Installing $id ..." -ForegroundColor Cyan
-    $args = @('install', '--id', $id, '-e', '--accept-source-agreements', '--accept-package-agreements') + $extra
-    & winget @args
+    $wgArgs = @('install', '--id', $id, '-e', '--accept-source-agreements', '--accept-package-agreements') + $extra
+    & winget @wgArgs
 }
 
 Install-IfMissing 'Git.Git' 'git' @()
