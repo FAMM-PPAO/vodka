@@ -1,14 +1,15 @@
 <#
 .SYNOPSIS
-  Pulls the SAKE branch of FAMM-PPAO/vodka, builds vodka.exe, and copies it into your
-  VODKA folder (the old vodka.exe is kept as a timestamped backup).
+  Pulls the SAKE branch of FAMM-PPAO/vodka, builds vodka.exe, and assembles a portable
+  game folder (default C:\SAKE\vodka-amd): vodka.exe, shader-replace\, scripts\get-runtimes.ps1.
+  Runtimes you already downloaded there are kept; the old vodka.exe is kept as a backup.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File C:\SAKE\Build-Sake.ps1 -InstallDir 'D:\Games\VODKA'
+  powershell -ExecutionPolicy Bypass -File C:\SAKE\Build-Sake.ps1 
 #>
 [CmdletBinding()]
 param(
-    [string]$InstallDir = '',
+    [string]$InstallDir = 'C:\SAKE\vodka-amd',
     [string]$Branch = 'claude/project-thread-bcqvw3',
     [string]$SrcDir = 'C:\SAKE\src\vodka',
     [string]$Repo = 'https://github.com/FAMM-PPAO/vodka.git'
@@ -42,17 +43,24 @@ try {
 $exe = Join-Path $SrcDir 'target\release\vodka.exe'
 if (-not (Test-Path $exe)) { Fail "Build finished but $exe is missing." }
 
-# 3. Install
-if ($InstallDir) {
-    if (-not (Test-Path $InstallDir)) { Fail "InstallDir '$InstallDir' does not exist." }
-    $dest = Join-Path $InstallDir 'vodka.exe'
-    if (Test-Path $dest) {
-        $bak = Join-Path $InstallDir ("vodka.exe.bak-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-        Copy-Item $dest $bak
-        Write-Host "Backed up old exe to $bak"
-    }
-    Copy-Item $exe $dest -Force
-    Write-Host "Installed SAKE build $commit to $dest" -ForegroundColor Green
-} else {
-    Write-Host "Built $exe (commit $commit). Pass -InstallDir to copy it into your VODKA folder." -ForegroundColor Green
+# 3. Assemble the portable folder
+New-Item -ItemType Directory -Force -Path $InstallDir, (Join-Path $InstallDir 'scripts'), (Join-Path $InstallDir 'shader-replace') | Out-Null
+$dest = Join-Path $InstallDir 'vodka.exe'
+if (Test-Path $dest) {
+    $bak = Join-Path $InstallDir ("vodka.exe.bak-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Copy-Item $dest $bak
+    Write-Host "Backed up old exe to $bak"
 }
+Copy-Item $exe $dest -Force
+$shaders = Join-Path $SrcDir 'target\shader-replace'
+if (Test-Path $shaders) {
+    Get-ChildItem (Join-Path $InstallDir 'shader-replace') -File | Remove-Item -Force
+    Get-ChildItem $shaders -File | Where-Object { $_.Name -match '^[0-9a-f]{16}\.(compute|pixel|vertex|mesh)\.(dxil|views|interface)$' } |
+        Copy-Item -Destination (Join-Path $InstallDir 'shader-replace') -Force
+} else {
+    Write-Host "WARNING: $shaders not found; replacement shaders not copied." -ForegroundColor Yellow
+}
+Copy-Item (Join-Path $SrcDir 'scripts\get-runtimes.ps1') (Join-Path $InstallDir 'scripts') -Force
+foreach ($f in 'LICENSE', 'README.md', 'CHANGELOG.md') { Copy-Item (Join-Path $SrcDir $f) $InstallDir -Force }
+$n = (Get-ChildItem (Join-Path $InstallDir 'shader-replace') -File).Count
+Write-Host "Installed SAKE build $commit to $InstallDir ($n replacement shader files)" -ForegroundColor Green
