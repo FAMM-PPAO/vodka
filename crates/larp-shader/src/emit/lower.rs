@@ -2805,6 +2805,64 @@ pub fn host_nvidia() -> bool {
     HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether the host GPU is AMD's (VendorId 0x1002); set while the host device is made.
+static HOST_AMD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the translator that the host GPU is AMD's (the AMD-only workarounds, such as
+/// [`heap_first_lane`]).
+pub fn set_host_amd(on: bool) {
+    HOST_AMD.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the host GPU is AMD's ([`set_host_amd`]).
+pub fn host_amd() -> bool {
+    HOST_AMD.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether a pixel program reads a heap index without the non-uniform mark as one value for
+/// the wave (`WaveReadLaneFirst`) before its handle is made ([`super::shader::Shader::heap_handle`]):
+/// on by default on every AMD host, else off; `LARP_HEAP_FIRST_LANE=0|1` overrides.
+///
+/// Ported from iceboerg00/larp-amd (4.6.1). AMD's Windows driver compiler (amdxc64) makes a
+/// wrong address from `createHandleFromHeap` with an index loaded per lane inside a pixel
+/// program's divergent code: a page fault outside every resource ("device hung"). Seen on
+/// RDNA 2, RDNA 3 (RX 7900 XTX, RX 7800 XT) and an RX 9000 card at the gun shop. An index
+/// without the non-uniform mark is the same in every lane by D3D12's rules, so this changes
+/// no result where the rules hold.
+pub fn heap_first_lane() -> bool {
+    heap_first_lane_for(std::env::var("LARP_HEAP_FIRST_LANE").ok().as_deref(), host_amd())
+}
+
+/// [`heap_first_lane`] for the switch's value `value` on a host that is AMD's (`amd`) or not.
+fn heap_first_lane_for(value: Option<&str>, amd: bool) -> bool {
+    match value.map(str::trim) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => amd,
+    }
+}
+
+/// Whether the program is being lowered with console lanes in pairs ([`with_lane_pairs`]),
+/// where a wave operation in a lane branch is not expected.
+pub(super) fn in_lane_pairs() -> bool {
+    LANE_PAIRS.get()
+}
+
+#[cfg(test)]
+mod heap_first_lane_tests {
+    use super::heap_first_lane_for as on;
+
+    #[test]
+    fn default_follows_the_host_and_the_switch_wins() {
+        assert!(on(None, true));
+        assert!(!on(None, false));
+        assert!(on(Some("1"), false));
+        assert!(!on(Some(" 0 "), true));
+        assert!(on(Some("junk"), true));
+        assert!(!on(Some("junk"), false));
+    }
+}
+
 #[cfg(test)]
 thread_local! {
     /// For tests on this thread: whether user-data rows add the host's zero
