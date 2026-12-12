@@ -191,6 +191,9 @@ fn build() -> &'static [u8; 32] {
         // And whether the host is NVIDIA's, whose graphics stages read user
         // data at rows the driver cannot know (`larp_shader::emit::USER_ZERO`).
         hash.update(&[u8::from(larp_shader::emit::host_nvidia())]);
+        // And whether AMD heap indices are read from the first lane (`heap_first_lane`):
+        // on by default on AMD hosts only, so it is not in SWITCHES' values alone.
+        hash.update(&[u8::from(larp_shader::emit::heap_first_lane())]);
         // So are the switches a translation reads: without them here a
         // run with a translator switch set is served the translations an
         // earlier run of the same executable cached with the switch unset.
