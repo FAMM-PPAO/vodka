@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Pulls the SAKE branch of FAMM-PPAO/vodka, builds vodka.exe, and assembles a portable
+  Pulls the SAKE-AMD work branch of FAMM-PPAO/SAKE-AMD (private: the first run asks you to sign in to GitHub), builds vodka.exe, and assembles a portable
   game folder (default C:\SAKE\vodka-amd): vodka.exe, shader-replace\, scripts\get-runtimes.ps1.
   Runtimes you already downloaded there are kept; the old vodka.exe is kept as a backup.
 
@@ -12,7 +12,7 @@ param(
     [string]$InstallDir = 'C:\SAKE\vodka-amd',
     [string]$Branch = 'claude/project-thread-bcqvw3',
     [string]$SrcDir = 'C:\SAKE\src\vodka',
-    [string]$Repo = 'https://github.com/FAMM-PPAO/vodka.git'
+    [string]$Repo = 'https://github.com/FAMM-PPAO/SAKE-AMD.git'
 )
 $ErrorActionPreference = 'Stop'
 function Fail([string]$m) { Write-Host "ERROR: $m" -ForegroundColor Red; exit 1 }
@@ -26,6 +26,7 @@ if (-not (Test-Path (Join-Path $SrcDir '.git'))) {
     git clone --branch $Branch $Repo $SrcDir
     if ($LASTEXITCODE -ne 0) { Fail 'git clone failed.' }
 } else {
+    git -C $SrcDir remote set-url origin $Repo
     git -C $SrcDir fetch origin $Branch
     if ($LASTEXITCODE -ne 0) { Fail 'git fetch failed.' }
     git -C $SrcDir checkout -B $Branch FETCH_HEAD
@@ -33,6 +34,10 @@ if (-not (Test-Path (Join-Path $SrcDir '.git'))) {
 }
 $commit = (git -C $SrcDir rev-parse --short HEAD).Trim()
 Write-Host "Source at $commit" -ForegroundColor Green
+
+# Keep the SAKE scripts in C:\SAKE up to date from the source (the repo is private, so
+# they cannot be downloaded directly).
+Get-ChildItem (Join-Path $SrcDir 'tools\sake') -Filter '*.ps1' | Copy-Item -Destination 'C:\SAKE' -Force
 
 # 2. Build (first build takes a while: Rust toolchain download + full compile)
 Push-Location $SrcDir
@@ -63,4 +68,4 @@ if (Test-Path $shaders) {
 Copy-Item (Join-Path $SrcDir 'scripts\get-runtimes.ps1') (Join-Path $InstallDir 'scripts') -Force
 foreach ($f in 'LICENSE', 'README.md', 'CHANGELOG.md') { Copy-Item (Join-Path $SrcDir $f) $InstallDir -Force }
 $n = (Get-ChildItem (Join-Path $InstallDir 'shader-replace') -File).Count
-Write-Host "Installed SAKE build $commit to $InstallDir ($n replacement shader files)" -ForegroundColor Green
+Write-Host "Installed SAKE-AMD build $commit to $InstallDir ($n replacement shader files)" -ForegroundColor Green
